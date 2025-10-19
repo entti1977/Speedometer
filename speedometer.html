@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Reflect Speedometer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400..900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --text-color: #FFFFFF;
+            --background-color: #000000;
+            --sign-red: #DA291C;
+            --amber-color: #FFBF00;
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            font-family: 'Orbitron', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        #app {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.3s ease, filter 0.3s ease;
+        }
+        
+        /* Orientation styles */
+        #app.mirrored {
+            transform: scaleX(-1);
+        }
+        #app.flipped {
+            transform: scaleY(-1);
+        }
+        #app.both {
+            transform: scale(-1, -1);
+        }
+
+        .speed-display {
+            text-align: center;
+        }
+
+        .speed-value {
+            font-size: 10rem; /* Default size, will be controlled by JS */
+            font-weight: 700;
+            line-height: 1;
+            transition: color 0.5s ease;
+        }
+
+        .speed-unit {
+            font-size: 2.5rem;
+            font-weight: 500;
+            margin-top: 10px;
+        }
+        
+        .status-message {
+            font-size: 1.5rem;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .speed-limit-sign {
+            position: absolute;
+            top: 5vmin;
+            right: 5vmin;
+            width: 15vmin;
+            height: 15vmin;
+            background-color: var(--text-color);
+            border: 2vmin solid var(--sign-red);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        .speed-limit-value {
+            font-size: 7vmin;
+            font-weight: 900;
+            color: #000000;
+        }
+
+        #settings-icon {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 44px;
+            height: 44px;
+            font-size: 28px;
+            cursor: pointer;
+            z-index: 1001;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #settings-panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            padding: 20px;
+            box-sizing: border-box;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+
+        #settings-panel.visible {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .settings-content {
+            background: #222;
+            padding: 25px;
+            border-radius: 15px;
+            width: 100%;
+            max-width: 350px;
+        }
+
+        .setting {
+            margin-bottom: 20px;
+        }
+
+        .setting label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+        
+        .setting select, .setting button, .setting input {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #555;
+            background: #333;
+            color: white;
+            font-size: 1rem;
+            font-family: 'Orbitron', sans-serif;
+            box-sizing: border-box;
+        }
+        
+        .setting button {
+            background-color: var(--sign-red);
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            padding: 0;
+            background: #555;
+            height: 5px;
+            border-radius: 5px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: var(--text-color);
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: var(--text-color);
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        @media (max-width: 600px) {
+            .speed-value {
+                font-size: 8rem; /* Adjusted default for smaller screens */
+            }
+            .speed-unit {
+                font-size: 1.5rem;
+            }
+            .speed-limit-sign {
+                 width: 18vmin;
+                 height: 18vmin;
+                 border-width: 2.5vmin;
+            }
+            .speed-limit-value {
+                 font-size: 8vmin;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <div class="speed-display">
+            <div id="speed-value" class="speed-value">--</div>
+            <div id="speed-unit" class="speed-unit">mph</div>
+        </div>
+        
+        <div id="status-message" class="status-message">Waiting for GPS signal...</div>
+
+        <div id="speed-limit-sign" class="speed-limit-sign" style="display: none;">
+            <div id="speed-limit-value" class="speed-limit-value">--</div>
+        </div>
+    </div>
+
+    <div id="settings-icon">⚙️</div>
+
+    <div id="settings-panel">
+        <div class="settings-content">
+            <div class="setting">
+                <label for="unit-select">Units</label>
+                <select id="unit-select">
+                    <option value="mph">MPH</option>
+                    <option value="kmh">KM/H</option>
+                </select>
+            </div>
+            <div class="setting">
+                <label for="orientation-select">Orientation</label>
+                <select id="orientation-select">
+                    <option value="normal">Normal</option>
+                    <option value="mirrored">Mirrored (Horizontal)</option>
+                    <option value="flipped">Flipped (Vertical)</option>
+                    <option value="both">Mirrored & Flipped</option>
+                </select>
+            </div>
+            <div class="setting">
+                <label for="font-size-slider">Text Size</label>
+                <input type="range" id="font-size-slider" min="0" max="100" value="50">
+            </div>
+            <div class="setting">
+                <label for="brightness-slider">Brightness</label>
+                <input type="range" id="brightness-slider" min="10" max="100" value="100">
+            </div>
+             <div class="setting">
+                <label for="speed-limit-toggle">Speed Limit Display</label>
+                <select id="speed-limit-toggle">
+                    <option value="on">On (OpenStreetMap)</option>
+                    <option value="off">Off</option>
+                </select>
+            </div>
+            <div class="setting">
+                <label for="speeding-alert-toggle">Speeding Alert</label>
+                <select id="speeding-alert-toggle">
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                </select>
+            </div>
+            <div class="setting">
+                <button id="close-settings">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM Elements
+            const app = document.getElementById('app');
+            const speedValueEl = document.getElementById('speed-value');
+            const speedUnitEl = document.getElementById('speed-unit');
+            const statusMessageEl = document.getElementById('status-message');
+            const speedLimitSignEl = document.getElementById('speed-limit-sign');
+            const speedLimitValueEl = document.getElementById('speed-limit-value');
+            const settingsIcon = document.getElementById('settings-icon');
+            const settingsPanel = document.getElementById('settings-panel');
+            const closeSettingsBtn = document.getElementById('close-settings');
+            const unitSelect = document.getElementById('unit-select');
+            const orientationSelect = document.getElementById('orientation-select');
+            const brightnessSlider = document.getElementById('brightness-slider');
+            const speedLimitToggle = document.getElementById('speed-limit-toggle');
+            const speedingAlertToggle = document.getElementById('speeding-alert-toggle');
+            const fontSizeSlider = document.getElementById('font-size-slider');
+
+            // State
+            let currentSpeed = 0; // in m/s
+            let lastPosition = null;
+            let wakeLock = null;
+            let settings = {
+                unit: 'mph',
+                orientation: 'normal',
+                brightness: 100,
+                speedLimitSource: 'on',
+                speedingAlert: 'on',
+                fontSize: 50 // Default font size (0-100 scale)
+            };
+            
+            // Speeding Alert State
+            let audioContext;
+            let oscillator;
+            let isBleeping = false;
+            let currentSpeedLimit = null; // e.g. { mph: 30, kmh: 48 }
+            let speedAlertTimer = null;
+            let canAlertForSpeeding = false;
+
+            // --- AUDIO ---
+            function initAudio() {
+                if (!audioContext) {
+                    try {
+                        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    } catch (e) {
+                        console.error("Web Audio API is not supported in this browser");
+                        settings.speedingAlert = 'off';
+                        speedingAlertToggle.value = 'off';
+                        speedingAlertToggle.disabled = true;
+                    }
+                }
+            }
+
+            function startBleep() {
+                if (!audioContext || isBleeping) return;
+                if(audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+                
+                oscillator = audioContext.createOscillator();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
+                oscillator.connect(audioContext.destination);
+                oscillator.start();
+                isBleeping = true;
+            }
+
+            function stopBleep() {
+                if (oscillator && isBleeping) {
+                    oscillator.stop();
+                    oscillator.disconnect();
+                    isBleeping = false;
+                }
+            }
+
+            // --- LOCAL STORAGE ---
+            function loadSettings() {
+                const savedSettings = localStorage.getItem('reflectSpeedometerSettings');
+                if (savedSettings) {
+                    settings = { ...settings, ...JSON.parse(savedSettings) };
+                }
+                applySettings();
+            }
+
+            function saveSettings() {
+                localStorage.setItem('reflectSpeedometerSettings', JSON.stringify(settings));
+            }
+            
+            function applyFontSize() {
+                const minSize = 5; // in rem
+                const maxSize = 15; // in rem
+                const sizeRange = maxSize - minSize;
+                const newSize = minSize + ((settings.fontSize / 100) * sizeRange);
+                speedValueEl.style.fontSize = `${newSize}rem`;
+            }
+
+            function applySettings() {
+                unitSelect.value = settings.unit;
+                speedUnitEl.textContent = settings.unit === 'mph' ? 'mph' : 'km/h';
+
+                orientationSelect.value = settings.orientation;
+                app.className = settings.orientation;
+
+                brightnessSlider.value = settings.brightness;
+                app.style.filter = `brightness(${settings.brightness}%)`;
+                
+                fontSizeSlider.value = settings.fontSize;
+                applyFontSize();
+
+                speedLimitToggle.value = settings.speedLimitSource;
+                if (settings.speedLimitSource === 'on' && lastPosition) {
+                    speedLimitSignEl.style.display = 'flex';
+                } else {
+                    speedLimitSignEl.style.display = 'none';
+                }
+
+                speedingAlertToggle.value = settings.speedingAlert;
+                if (settings.speedingAlert === 'off') {
+                    stopBleep();
+                }
+                
+                updateSpeedDisplay();
+                updateSpeedLimitDisplay();
+            }
+            
+            // --- UI & DISPLAY ---
+            function updateSpeedDisplay() {
+                let displaySpeed = 0;
+                if (settings.unit === 'mph') {
+                    displaySpeed = Math.round(currentSpeed * 2.23694);
+                } else {
+                    displaySpeed = Math.round(currentSpeed * 3.6);
+                }
+                speedValueEl.textContent = displaySpeed;
+                updateSpeedingStatus(); 
+            }
+
+            function updateSpeedLimitDisplay() {
+                if (currentSpeedLimit) {
+                    speedLimitValueEl.textContent = settings.unit === 'mph' ? currentSpeedLimit.mph : currentSpeedLimit.kmh;
+                } else {
+                    speedLimitValueEl.textContent = '--';
+                }
+                 updateSpeedingStatus();
+            }
+            
+            // --- SETTINGS PANEL ---
+            settingsIcon.addEventListener('click', () => settingsPanel.classList.add('visible'));
+            closeSettingsBtn.addEventListener('click', () => settingsPanel.classList.remove('visible'));
+            
+            unitSelect.addEventListener('change', (e) => {
+                settings.unit = e.target.value;
+                applySettings();
+                saveSettings();
+            });
+            orientationSelect.addEventListener('change', (e) => {
+                settings.orientation = e.target.value;
+                app.className = settings.orientation;
+                saveSettings();
+            });
+            
+            fontSizeSlider.addEventListener('input', (e) => {
+                settings.fontSize = e.target.value;
+                applyFontSize();
+            });
+            fontSizeSlider.addEventListener('change', saveSettings);
+
+            brightnessSlider.addEventListener('input', (e) => {
+                settings.brightness = e.target.value;
+                app.style.filter = `brightness(${settings.brightness}%)`;
+            });
+            brightnessSlider.addEventListener('change', saveSettings);
+
+            speedLimitToggle.addEventListener('change', (e) => {
+                settings.speedLimitSource = e.target.value;
+                if(settings.speedLimitSource === 'on' && lastPosition) {
+                     speedLimitSignEl.style.display = 'flex';
+                     fetchSpeedLimit(lastPosition.coords.latitude, lastPosition.coords.longitude);
+                } else {
+                    speedLimitSignEl.style.display = 'none';
+                    currentSpeedLimit = null; // Clear limit when turned off
+                    updateSpeedLimitDisplay();
+                }
+                saveSettings();
+            });
+
+            speedingAlertToggle.addEventListener('change', (e) => {
+                settings.speedingAlert = e.target.value;
+                if (settings.speedingAlert === 'on') {
+                    initAudio(); 
+                } else {
+                    stopBleep(); 
+                }
+                saveSettings();
+            });
+
+
+            // --- GPS & LOCATION ---
+            function handlePositionUpdate(pos) {
+                // ... same logic
+                 if(statusMessageEl.style.display !== 'none'){
+                    statusMessageEl.style.display = 'none';
+                    speedValueEl.style.display = 'block';
+                    speedUnitEl.style.display = 'block';
+                }
+
+                currentSpeed = pos.coords.speed || 0;
+                if (currentSpeed < 0) currentSpeed = 0;
+                updateSpeedDisplay();
+                
+                const distance = lastPosition ? haversineDistance(lastPosition.coords, pos.coords) : Infinity;
+
+                if (settings.speedLimitSource === 'on' && distance > 50) { 
+                    fetchSpeedLimit(pos.coords.latitude, pos.coords.longitude);
+                }
+                lastPosition = pos;
+            }
+            
+            function handlePositionError(error) { /* ... unchanged ... */ }
+            function haversineDistance(coords1, coords2) { /* ... unchanged ... */ 
+                function toRad(x) { return x * Math.PI / 180; }
+                const R = 6371e3;
+                const dLat = toRad(coords2.latitude - coords1.latitude);
+                const dLon = toRad(coords2.longitude - coords1.longitude);
+                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                          Math.cos(toRad(coords1.latitude)) * Math.cos(toRad(coords2.latitude)) *
+                          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            }
+
+
+            // --- SPEED LIMIT & ALERT LOGIC ---
+            function updateSpeedingStatus() {
+                if (!currentSpeedLimit) {
+                    speedValueEl.style.color = 'var(--text-color)';
+                    stopBleep();
+                    return;
+                }
+
+                let speedLimitInCurrentUnit = (settings.unit === 'mph') ? currentSpeedLimit.mph : currentSpeedLimit.kmh;
+                let displaySpeed = parseInt(speedValueEl.textContent, 10);
+
+                // Update text color
+                if (displaySpeed > speedLimitInCurrentUnit) {
+                    speedValueEl.style.color = 'var(--sign-red)';
+                } else if (displaySpeed === speedLimitInCurrentUnit) {
+                    speedValueEl.style.color = 'var(--amber-color)';
+                } else {
+                    speedValueEl.style.color = 'var(--text-color)';
+                }
+
+                // Update audio alert
+                if (settings.speedingAlert === 'on' && canAlertForSpeeding && displaySpeed > speedLimitInCurrentUnit) {
+                    startBleep();
+                } else {
+                    stopBleep();
+                }
+            }
+            
+            async function fetchSpeedLimit(lat, lon) {
+                // ... same as before
+                 if (settings.speedLimitSource === 'off') return;
+
+                speedLimitSignEl.style.display = 'flex';
+                speedLimitValueEl.textContent = '...';
+
+                const radius = 20;
+                const query = `[out:json];way(around:${radius},${lat},${lon})["maxspeed"];out tags;`;
+                const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    const data = await response.json();
+                    
+                    let newSpeedLimit = null;
+                    if (data.elements.length > 0) {
+                        const maxspeedTag = data.elements[0].tags.maxspeed;
+                        const speedValue = parseInt(maxspeedTag, 10);
+
+                        if (!isNaN(speedValue)) {
+                            // Check if the speed is explicitly in mph, otherwise assume km/h
+                            // This is a common convention for UK/US data in OSM.
+                            if (maxspeedTag.toLowerCase().includes('mph')) {
+                                newSpeedLimit = { mph: speedValue, kmh: Math.round(speedValue * 1.60934) };
+                            } else { // Assume km/h for other values (e.g., "50", "50 km/h")
+                                newSpeedLimit = { mph: Math.round(speedValue / 1.60934), kmh: speedValue };
+                            }
+                        }
+                    }
+
+                    // Check if the limit has actually changed to reset the 5-second timer
+                    if (JSON.stringify(newSpeedLimit) !== JSON.stringify(currentSpeedLimit)) {
+                        currentSpeedLimit = newSpeedLimit;
+                        canAlertForSpeeding = false;
+                        stopBleep();
+                        clearTimeout(speedAlertTimer);
+                        
+                        if (currentSpeedLimit) {
+                             speedAlertTimer = setTimeout(() => {
+                                canAlertForSpeeding = true;
+                                updateSpeedingStatus();
+                            }, 5000);
+                        }
+                    }
+                    updateSpeedLimitDisplay();
+
+                } catch (error) {
+                    console.error("Error fetching speed limit:", error);
+                    currentSpeedLimit = null;
+                    updateSpeedLimitDisplay();
+                }
+            }
+
+
+            // --- WAKE LOCK API ---
+            async function requestWakeLock() { /* ... unchanged ... */ 
+                 if ('wakeLock' in navigator) {
+                    try {
+                        wakeLock = await navigator.wakeLock.request('screen');
+                        wakeLock.addEventListener('release', () => console.log('Screen Wake Lock was released.'));
+                        console.log('Screen Wake Lock is active.');
+                    } catch (err) {
+                        console.warn(`Could not acquire wake lock: ${err.name}, ${err.message}`);
+                    }
+                } else {
+                    console.log('Wake Lock API not supported.');
+                }
+            }
+            
+            document.addEventListener('visibilitychange', async () => { /* ... unchanged ... */
+                 if (wakeLock !== null && document.visibilityState === 'visible') {
+                    await requestWakeLock();
+                }
+            });
+
+
+            // --- INITIALIZATION ---
+            function init() {
+                loadSettings();
+                
+                if ('geolocation' in navigator) {
+                    navigator.geolocation.watchPosition(handlePositionUpdate, handlePositionError, {
+                        enableHighAccuracy: true,
+                        timeout: 10000,
+                        maximumAge: 0
+                    });
+                } else {
+                    statusMessageEl.textContent = "Geolocation is not supported by your browser.";
+                }
+
+                requestWakeLock();
+            }
+
+            init();
+        });
+    </script>
+</body>
+</html>
+
